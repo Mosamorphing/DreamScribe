@@ -1,8 +1,12 @@
 import express, { type Request, Response, NextFunction } from "express";
+import "./env";
+import { setupAdminAuth } from "./adminAuth";
 import { registerRoutes } from "./routes";
+import { initializeStorage, storageMode } from "./storage";
 import { setupVite, serveStatic, log } from "./vite";
 
 const app = express();
+setupAdminAuth(app);
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 
@@ -37,6 +41,8 @@ app.use((req, res, next) => {
 });
 
 (async () => {
+  await initializeStorage();
+  log(`using ${storageMode} storage`);
   const server = await registerRoutes(app);
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
@@ -56,15 +62,41 @@ app.use((req, res, next) => {
     serveStatic(app);
   }
 
-  // ALWAYS serve the app on port 5000
-  // this serves both the API and the client.
-  // It is the only port that is not firewalled.
-  const port = process.env.PORT || 5000;
-  server.listen({
-    port,
-    host: "0.0.0.0",
-    reusePort: true,
-  }, () => {
-    log(`serving on port ${port}`);
-  });
+  const preferredPort = Number(process.env.PORT || 5000);
+
+  const startServer = (port: number) => {
+    const onError = (error: NodeJS.ErrnoException) => {
+      server.off("listening", onListening);
+
+      const shouldTryNextPort =
+        error.code === "EADDRINUSE" && !process.env.PORT;
+
+      if (shouldTryNextPort) {
+        log(`port ${port} is busy, retrying on ${port + 1}`);
+        startServer(port + 1);
+        return;
+      }
+
+      throw error;
+    };
+
+    const onListening = () => {
+      server.off("error", onError);
+
+      const address = server.address();
+      const actualPort =
+        typeof address === "object" && address !== null ? address.port : port;
+
+      log(`serving on port ${actualPort}`);
+    };
+
+    server.once("error", onError);
+    server.once("listening", onListening);
+    server.listen({
+      port,
+      host: "0.0.0.0",
+    });
+  };
+
+  startServer(preferredPort);
 })();

@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { dreamCategories } from "@shared/dreamConfig";
 
 type CategoryTabProps = {
   name: string;
@@ -28,15 +29,7 @@ type HeroSectionProps = {
 };
 
 const HeroSection = ({ activeCategory, setActiveCategory }: HeroSectionProps) => {
-  const categories = [
-    "All dreams",
-    "Science",
-    "Arts",
-    "Finance",
-    "Sports",
-    "Governance",
-    "Technology"
-  ];
+  const categories = ["All dreams", ...dreamCategories];
 
   return (
     <section className="py-8 px-6 sm:px-10">
